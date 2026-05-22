@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tracking DO — SITTA UT</title>
+  <link rel="stylesheet" href="css/style.css"/>
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">
+      📚 SITTA UT <span class="badge-ut">Universitas Terbuka</span>
+    </a>
+    <ul class="navbar-nav">
+      <li><a href="index.html">Beranda</a></li>
+      <li><a href="stok.html">Stok Bahan Ajar</a></li>
+      <li><a href="tracking.html" class="active">Tracking DO</a></li>
+    </ul>
+  </nav>
+
+  <!-- APP -->
+  <div id="app" class="page-wrapper">
+
+    <!-- PAGE HEADER -->
+    <div class="page-header">
+      <h1>🚚 Tracking Delivery Order</h1>
+      <p>Tambah dan pantau status pengiriman bahan ajar</p>
+    </div>
+
+    <!-- ALERT -->
+    <div v-if="notif.show" v-bind:class="['alert', 'alert-' + notif.type]">
+      {{ notif.pesan }}
+    </div>
+
+    <!-- ============================
+         CARD: FORM TAMBAH DO BARU
+    ============================= -->
+    <div class="card">
+      <div class="card-header">
+        <h2>➕ Buat Delivery Order Baru</h2>
+        <button class="btn btn-outline btn-sm" v-on:click="toggleForm">
+          {{ showForm ? '✕ Tutup' : '+ Buka Form' }}
+        </button>
+      </div>
+
+      <div v-show="showForm" class="card-body">
+        <div class="form-grid">
+
+          <!-- Nomor DO — auto generate -->
+          <div class="form-group">
+            <label>Nomor DO (Otomatis)</label>
+            <input type="text" v-bind:value="nomorDOBaru" readonly
+                   style="background:#f0f4f8;color:var(--primary-lt);font-family:'JetBrains Mono',monospace;font-weight:600;"/>
+          </div>
+
+          <!-- NIM -->
+          <div class="form-group">
+            <label>NIM Mahasiswa <span class="required">*</span></label>
+            <input type="text" v-model.trim="formDO.nim"
+                   v-bind:class="{ error: formError.nim }"
+                   placeholder="Masukkan NIM"/>
+            <span v-if="formError.nim" class="field-error">{{ formError.nim }}</span>
+          </div>
+
+          <!-- Nama -->
+          <div class="form-group">
+            <label>Nama Penerima <span class="required">*</span></label>
+            <input type="text" v-model.trim="formDO.nama"
+                   v-bind:class="{ error: formError.nama }"
+                   placeholder="Nama lengkap"/>
+            <span v-if="formError.nama" class="field-error">{{ formError.nama }}</span>
+          </div>
+
+          <!-- Ekspedisi -->
+          <div class="form-group">
+            <label>Ekspedisi <span class="required">*</span></label>
+            <select v-model="formDO.ekspedisi" v-bind:class="{ error: formError.ekspedisi }">
+              <option value="">-- Pilih Ekspedisi --</option>
+              <option v-for="p in pengirimanList" v-bind:value="p.nama" v-bind:key="p.kode">
+                {{ p.nama }}
+              </option>
+            </select>
+            <span v-if="formError.ekspedisi" class="field-error">{{ formError.ekspedisi }}</span>
+          </div>
+
+          <!-- Paket Bahan Ajar -->
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Paket Bahan Ajar <span class="required">*</span></label>
+            <select v-model="formDO.paketKode" v-bind:class="{ error: formError.paketKode }">
+              <option value="">-- Pilih Paket --</option>
+              <option v-for="p in paketList" v-bind:value="p.kode" v-bind:key="p.kode">
+                [{{ p.kode }}] {{ p.nama }} — {{ formatRupiah(p.harga) }}
+              </option>
+            </select>
+            <span v-if="formError.paketKode" class="field-error">{{ formError.paketKode }}</span>
+
+            <!-- Detail isi paket — muncul setelah memilih (v-if) -->
+            <div v-if="paketDipilih" class="info-box" style="margin-top:10px;">
+              <strong>📦 Isi Paket {{ paketDipilih.nama }}:</strong>
+              <ul style="margin-top:6px;padding-left:18px;">
+                <li v-for="kode in paketDipilih.isi" style="font-family:'JetBrains Mono',monospace;font-size:13px;">
+                  {{ kode }} — <em>{{ getNamaBuku(kode) }}</em>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Tanggal Kirim -->
+          <div class="form-group">
+            <label>Tanggal Kirim <span class="required">*</span></label>
+            <input type="date" v-model="formDO.tanggalKirim"
+                   v-bind:class="{ error: formError.tanggalKirim }"/>
+            <span v-if="formError.tanggalKirim" class="field-error">{{ formError.tanggalKirim }}</span>
+          </div>
+
+          <!-- Total Harga — otomatis dari paket dipilih -->
+          <div class="form-group">
+            <label>Total Harga</label>
+            <input type="text"
+                   v-bind:value="paketDipilih ? formatRupiah(paketDipilih.harga) : 'Pilih paket terlebih dahulu'"
+                   readonly style="background:#f0f4f8;font-weight:700;color:var(--primary);"/>
+          </div>
+
+        </div>
+
+        <div style="margin-top:18px;display:flex;gap:10px;">
+          <button class="btn btn-primary" v-on:click="tambahDO">🚀 Buat DO</button>
+          <button class="btn btn-outline" v-on:click="resetForm">🗑 Bersihkan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================
+         CARD: DAFTAR SEMUA DO
+    ============================= -->
+    <div class="card">
+      <div class="card-header">
+        <h2>📋 Daftar Delivery Order
+          <span style="font-size:13px;font-weight:500;color:var(--text-muted);">
+            ({{ jumlahDO }} DO)
+          </span>
+        </h2>
+      </div>
+      <div class="card-body">
+
+        <!-- Empty state -->
+        <div v-if="jumlahDO === 0" class="empty-state">
+          <div class="icon">📭</div>
+          <p>Belum ada Delivery Order. Buat DO pertama Anda!</p>
+        </div>
+
+        <!-- Loop setiap DO -->
+        <div v-for="(do_item, nomorDO) in trackingList" v-bind:key="nomorDO"
+             class="tracking-card" style="margin-bottom:16px;">
+
+          <!-- Header DO -->
+          <div class="tracking-header">
+            <div>
+              <h3>{{ nomorDO }}</h3>
+              <div style="font-size:12px;opacity:0.8;margin-top:2px;">
+                Dikirim: {{ do_item.tanggalKirim }} · {{ do_item.ekspedisi }}
+              </div>
+            </div>
+            <!-- Status badge (v-if / v-else-if / v-else) -->
+            <div>
+              <span v-if="do_item.status === 'Terkirim'" class="status-pill status-terkirim">
+                ✅ Terkirim
+              </span>
+              <span v-else-if="do_item.status === 'Dalam Perjalanan'" class="status-pill status-perjalanan">
+                🚛 Dalam Perjalanan
+              </span>
+              <span v-else class="status-pill status-proses">
+                ⏳ Diproses
+              </span>
+            </div>
+          </div>
+
+          <!-- Meta info -->
+          <div class="tracking-meta">
+            <div class="meta-item">
+              <label>NIM</label>
+              <span v-text="do_item.nim"></span>
+            </div>
+            <div class="meta-item">
+              <label>Nama Penerima</label>
+              <span v-text="do_item.nama"></span>
+            </div>
+            <div class="meta-item">
+              <label>Paket</label>
+              <span>{{ do_item.paket }}</span>
+            </div>
+            <div class="meta-item">
+              <label>Total Harga</label>
+              <span style="color:var(--primary);font-weight:700;">
+                {{ formatRupiah(do_item.total) }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Timeline Perjalanan -->
+          <div class="timeline">
+            <div style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:12px;">
+              Riwayat Pengiriman
+            </div>
+            <div v-for="(step, idx) in do_item.perjalanan" v-bind:key="idx" class="timeline-item">
+              <div v-bind:class="['timeline-dot', idx === do_item.perjalanan.length - 1 ? 'latest' : '']"></div>
+              <div class="timeline-content">
+                <div class="timeline-time">{{ step.waktu }}</div>
+                <div class="timeline-desc">{{ step.keterangan }}</div>
+              </div>
+            </div>
+
+            <!-- Tampilkan pesan jika belum ada riwayat -->
+            <div v-if="do_item.perjalanan.length === 0" style="color:var(--text-muted);font-size:13px;">
+              Belum ada riwayat pengiriman.
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- LOG WATCHER -->
+    <div class="card" v-if="logAktivitas.length > 0">
+      <div class="card-header">
+        <h2>📝 Log Aktivitas</h2>
+        <button class="btn btn-outline btn-sm" v-on:click="logAktivitas = []">Bersihkan</button>
+      </div>
+      <div class="card-body">
+        <div v-for="log in logAktivitas"
+             style="font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text-muted);padding:2px 0;">
+          {{ log }}
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /#app -->
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+  <script src="js/dataBahanAjar.js"></script>
+  <script src="js/tracking-app.js"></script>
+
+</body>
+</html>
